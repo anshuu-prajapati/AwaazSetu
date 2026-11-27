@@ -123,6 +123,10 @@ export default function App() {
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }) }, [chat, askYesNo, mode])
   useEffect(() => { try { localStorage.setItem(LOWBW_KEY, lowBw ? '1' : '0') } catch { /* ignore */ } }, [lowBw])
   useEffect(() => { getLocation().then((l) => setHasGps(Boolean(l))) }, [])
+  const [aiReady, setAiReady] = useState(true)
+  useEffect(() => {
+    fetch(`${API}/api/health`).then((r) => r.json()).then((h) => setAiReady(Boolean(h.ai))).catch(() => {})
+  }, [])
 
   // Proactive updates: check saved complaints on open and every 30 s (90 s in low-bandwidth mode).
   // Once the person has tapped something the change is spoken right away; browsers block
@@ -727,6 +731,12 @@ export default function App() {
           <div>आपकी शिकायत पर नई जानकारी है<small>सुनने के लिए छुइए</small></div>
           <Icon name="i-speak" style={{ color: 'var(--haldi)' }} />
         </button>
+      )}
+
+      {!aiReady && (
+        <p className="nokey" role="status">
+          AI key not set: basic mode (keyword understanding). Add LLM_API_KEY in .env for full AI.
+        </p>
       )}
 
       <div className="hello">

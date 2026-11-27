@@ -5,6 +5,18 @@ A voice-first civic complaint assistant. Tap one big button, say the problem in 
 **Live:** https://awaazsetu.anshu.tech · officer desk: https://awaazsetu.anshu.tech/#admin
 **Also on GitHub Pages:** https://anshuu-prajapati.github.io/AwaazSetu/ (same app, talks to the API above)
 
+## Quick start with Docker
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8000 for the citizen app and http://localhost:8000/#admin for the officer desk (with demo complaints on the map).
+
+No keys or `.env` file are needed to start. Without an AI key the app runs in **basic mode**: keyword-based understanding, template letters, photos saved without the AI check, and a small "AI key not set" note on screen. For full AI, copy `.env.example` to `.env`, set `LLM_API_KEY` (a Groq key), and run the command again. Data is kept in the `awaazsetu-data` Docker volume.
+
+The microphone and GPS work on `localhost` in Chrome; from another device you need HTTPS.
+
 ## How it works
 
 ```
@@ -105,6 +117,8 @@ Every push to `main` runs [.github/workflows/deploy.yml](.github/workflows/deplo
 | GitHub Pages | Builds with `VITE_BASE=./` and `VITE_API_BASE=https://awaazsetu.anshu.tech`, then publishes `frontend/dist`. |
 
 `backend/.env`, the SQLite database and uploaded photos stay only on the server; the deploy never overwrites them.
+
+AI endpoints are limited per device (IP) to `AI_REQUESTS_PER_10_MIN` (default 60) so a public deployment cannot use up the API key.
 
 Repository secrets used: `DEPLOY_SSH_KEY` (a deploy-only key in the server's `authorized_keys`), `DEPLOY_HOST`, `DEPLOY_USER`.
 

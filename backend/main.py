@@ -1,14 +1,17 @@
 """AwaazSetu API. Run: uvicorn main:app --reload --port 8000"""
 import hmac
 import os
+import time
 import uuid
+from collections import defaultdict, deque
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
@@ -16,14 +19,33 @@ from pydantic import BaseModel  # noqa: E402
 import ai  # noqa: E402
 import db  # noqa: E402
 
-UPLOADS = Path(__file__).parent / "uploads"
-UPLOADS.mkdir(exist_ok=True)
+UPLOADS = db.DATA_DIR / "uploads"
+UPLOADS.mkdir(parents=True, exist_ok=True)
 MAX_AUDIO = 2 * 1024 * 1024  # 16 kbps Opus is ~2 KB/s, so this is far more than enough
 MAX_PHOTO = 3 * 1024 * 1024  # the app compresses photos to ~50-150 KB before upload
 
 app = FastAPI(title="AwaazSetu")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 db.init_db()
+
+# Paid AI calls are limited per device (IP) so a public deployment cannot burn the API key.
+AI_PATHS = ("/api/parse", "/api/transcribe", "/api/photo", "/api/letter")
+AI_LIMIT = int(os.getenv("AI_REQUESTS_PER_10_MIN", "60"))
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def limit_ai_calls(request: Request, call_next):
+    path = request.url.path
+    if request.method == "POST" and (path.startswith(AI_PATHS) or path.endswith("/photo")) or path.startswith("/api/letter"):
+        ip = request.client.host if request.client else "?"
+        now, q = time.monotonic(), _hits[ip]
+        while q and now - q[0] > 600:
+            q.popleft()
+        if len(q) >= AI_LIMIT:
+            return JSONResponse({"detail": "too many requests, try again in a few minutes"}, status_code=429)
+        q.append(now)
+    return await call_next(request)
 
 
 class ParseIn(BaseModel):
@@ -51,6 +73,13 @@ class StatusIn(BaseModel):
 
 class StatusUpdate(BaseModel):
     status: str
+
+
+@app.get("/api/health")
+def health():
+    """The app runs without an AI key (keyword rules, letter template); this tells the UI which mode it is in."""
+    provider, key, model = ai._settings()
+    return {"ok": True, "ai": bool(key), "provider": provider if key else None, "model": model if key else None}
 
 
 @app.post("/api/transcribe")

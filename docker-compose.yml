@@ -1,0 +1,24 @@
+# Start:  docker compose up --build    then open http://localhost:8000
+# No keys are needed to start. Without LLM_API_KEY the app runs in basic mode
+# (keyword understanding, template letters) and says "AI key not set" on screen.
+# To enable full AI, copy .env.example to .env and fill in LLM_API_KEY.
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_VISION_MODEL: ${LLM_VISION_MODEL:-qwen/qwen3.8-27b}
+      STT_MODEL: ${STT_MODEL:-whisper-large-v3}
+      ESCALATE_AFTER_HOURS: ${ESCALATE_AFTER_HOURS:-72}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      AI_REQUESTS_PER_10_MIN: ${AI_REQUESTS_PER_10_MIN:-60}
+    volumes:
+      - awaazsetu-data:/data
+    restart: unless-stopped
+
+volumes:
+  awaazsetu-data:

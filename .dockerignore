@@ -1,0 +1,14 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.db
+**/.env
+backend/uploads
+frontend/dist
+.git
+.github
+.ai
+.claude
+.gemini
+.codex
+*.pem

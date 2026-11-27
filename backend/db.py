@@ -12,7 +12,9 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "awaazsetu.db"
+DATA_DIR = Path(os.getenv("DATA_DIR") or Path(__file__).parent)  # Docker keeps data on a volume
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "awaazsetu.db"
 STATUSES = ["Pending", "In Progress", "Resolved"]
 LEVELS = ["Ward Officer", "Senior Officer (Zonal)", "Municipal Commissioner"]
 

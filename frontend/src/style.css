@@ -268,3 +268,6 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
   border-radius: 22px; border: 1.5px dashed #5A4512; background: transparent; color: var(--haldi); font-size: 16px; font-weight: 600;
 }
 .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+
+/* shown when the server has no AI key (app still works with keyword rules) */
+.nokey { margin: 4px 0 0; padding: 8px 12px; border-radius: 12px; border: 1px dashed #5A4512; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
