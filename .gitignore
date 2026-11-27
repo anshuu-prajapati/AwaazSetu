@@ -1,0 +1,12 @@
+.env
+*.db
+__pycache__/
+.venv/
+node_modules/
+frontend/dist/
+.claude/
+.gemini/
+.codex/
+.ai/
+backend/uploads/
+*.pem

@@ -1,0 +1,110 @@
+# Every push to main ships both copies of AwaazSetu:
+#   server -> https://awaazsetu.anshu.tech   (EC2: FastAPI + built app, behind Caddy)
+#   pages  -> GitHub Pages                    (static app that calls the EC2 API)
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  server:
+    name: EC2 server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build app (served by the API at /)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Upload backend and app
+        env:
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          # .env, the database, uploaded photos and the venv live only on the server.
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            --exclude '.env' --exclude '*.db' --exclude 'uploads/' --exclude '.venv/' --exclude '__pycache__/' \
+            backend/ "$SSH_USER@$SSH_HOST:/opt/awaazsetu/backend/"
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            frontend/dist/ "$SSH_USER@$SSH_HOST:/opt/awaazsetu/frontend/dist/"
+
+      - name: Install dependencies and restart
+        env:
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" '
+            set -e
+            cd /opt/awaazsetu/backend
+            VIRTUAL_ENV=.venv uv pip install -q -r requirements.txt
+            sudo systemctl restart awaazsetu
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              curl -sf -o /dev/null http://127.0.0.1:8030/api/admin && echo "API is up" && exit 0
+              sleep 2
+            done
+            echo "API did not come up"; sudo journalctl -u awaazsetu -n 40 --no-pager; exit 1
+          '
+
+  pages-build:
+    name: Pages build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build app (relative paths, API on EC2)
+        working-directory: frontend
+        env:
+          VITE_BASE: ./
+          VITE_API_BASE: https://awaazsetu.anshu.tech
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  pages:
+    name: GitHub Pages
+    needs: pages-build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
