@@ -17,6 +17,28 @@ No keys or `.env` file are needed to start. Without an AI key the app runs in **
 
 The microphone and GPS work on `localhost` in Chrome; from another device you need HTTPS.
 
+## Hybrid AI with Firebase AI Logic (on-device + cloud)
+
+AwaazSetu understands each complaint **on the citizen's device first**, with Gemini Nano (Chrome's built-in model), through [Firebase AI Logic](https://firebase.google.com/docs/ai-logic) hybrid inference. When the device has no local model, it **falls back to Gemini in the cloud** through the same Firebase call. If Firebase is not configured, the FastAPI server's AI is used as before.
+
+Why hybrid fits this app: citizens are often on slow or patchy mobile data. On-device understanding is fast, keeps their words on their device, and keeps working on bad networks; the cloud fallback keeps older phones covered. The chat screen shows a badge with where each complaint was understood: **फ़ोन पर ही समझा · On-device · Gemini Nano** or **क्लाउड से समझा · Cloud · Gemini**.
+
+| Piece | Where |
+|---|---|
+| Hybrid model (`InferenceMode.PREFER_ON_DEVICE`) with the same strict JSON schema on both paths (`responseConstraint` on device, `responseJsonSchema` in cloud) | `frontend/src/hybrid.js` → `getGenerativeModel()` / `parseHybrid()` |
+| Called for every spoken complaint, falls back to the server on error | `frontend/src/App.jsx` → `understand()` |
+| App Check (reCAPTCHA Enterprise, or a debug token in dev) | `frontend/src/hybrid.js` → `initializeAppCheck()` |
+| Remote Config keys `inference_mode` and `cloud_model` (switch mode/model live) | `frontend/src/hybrid.js` |
+| Local hints for the model (confirmed examples, common place names; no personal data) | `GET /api/context` in `backend/main.py` |
+
+### Set it up
+
+1. Create a Firebase project, add a **Web app**, and in **AI Logic** enable the **Gemini Developer API**.
+2. In **App Check**, register the web app with **reCAPTCHA Enterprise** (or use a debug token for local dev) and enforce it for AI Logic.
+3. Copy `frontend/.env.example` to `frontend/.env` and fill in the Firebase config.
+4. Use desktop Chrome with the built-in model enabled for on-device inference (see Chrome's built-in AI docs); other browsers use the cloud fallback automatically.
+5. For deploys, add the same `VITE_FIREBASE_*` values as GitHub Actions **variables**.
+
 ## How it works
 
 ```
@@ -27,7 +49,7 @@ Tap mic → speak → GPS added → AI parses → asks if anything is missing
 | Piece | Tech |
 |---|---|
 | Speech → text | Browser Web Speech API (`hi-IN`), Chrome or Edge |
-| Understanding | Groq (`openai/gpt-oss-120b`) with strict JSON-schema output; set `LLM_PROVIDER=anthropic` to use Claude instead. Without an API key it uses keyword rules. |
+| Understanding | **Firebase AI Logic hybrid**: Gemini Nano on-device, Gemini in the cloud as fallback (see above). Server fallback: Groq (`openai/gpt-oss-120b`) with strict JSON-schema output; set `LLM_PROVIDER=anthropic` to use Claude instead. Without an API key it uses keyword rules. |
 | Text → speech | Browser `speechSynthesis` (`hi-IN`, slowed to 0.85×) |
 | Backend | FastAPI + SQLite |
 | Frontend | React + Vite |
@@ -123,3 +145,7 @@ AI endpoints are limited per device (IP) to `AI_REQUESTS_PER_10_MIN` (default 60
 Repository secrets used: `DEPLOY_SSH_KEY` (a deploy-only key in the server's `authorized_keys`), `DEPLOY_HOST`, `DEPLOY_USER`.
 
 Building for another host: `VITE_API_BASE=https://your-api npm run build` points the app at a different backend; leave it empty to call the same origin.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
