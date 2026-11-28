@@ -6,6 +6,7 @@ import {
 } from './voice.js'
 import { CATEGORY_ICON, Icon } from './Icons.jsx'
 import { previewState } from './preview.js'
+import { hybridEnabled, parseHybrid, warmUp } from './hybrid.js'
 
 const STORE_KEY = 'awaazsetu.complaints' // { [number]: "status|escalationLevel" last told to the user }
 const LOWBW_KEY = 'awaazsetu.lowBandwidth'
@@ -91,6 +92,18 @@ function describe(r, { changedOnly = false } = {}) {
 const todayHi = () => new Date().toLocaleDateString('hi-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const timeHi = (iso) => new Date(iso).toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
 
+
+const SOURCE_UI = {
+  on_device: { cls: 'dev', icon: 'i-shield', hi: 'फ़ोन पर ही समझा', en: 'On-device · Gemini Nano' },
+  in_cloud: { cls: 'cloud', icon: 'i-wifi', hi: 'क्लाउड से समझा', en: 'Cloud · Gemini' },
+  server: { cls: 'srv', icon: 'i-wifi', hi: 'सर्वर से समझा', en: 'Server AI' },
+}
+function SourceBadge({ source }) {
+  const u = SOURCE_UI[source]
+  if (!u) return null
+  return <div className={`srcbadge ${u.cls}`} role="status" title={u.en}><b>{u.hi}</b><small>{u.en}</small></div>
+}
+
 const PREVIEW = (import.meta.env.DEV && previewState()) || {}
 
 export default function App() {
@@ -124,6 +137,14 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem(LOWBW_KEY, lowBw ? '1' : '0') } catch { /* ignore */ } }, [lowBw])
   useEffect(() => { getLocation().then((l) => setHasGps(Boolean(l))) }, [])
   const [aiReady, setAiReady] = useState(true)
+  // Where the last complaint was understood: on_device (Gemini Nano), in_cloud (Gemini), or server.
+  const [aiSource, setAiSource] = useState(null)
+  const aiContext = useRef({ examples: [], places: [] })
+  useEffect(() => {
+    if (!hybridEnabled) return
+    warmUp()
+    fetch(`${API}/api/context`).then((r) => r.json()).then((c) => { aiContext.current = c }).catch(() => {})
+  }, [])
   useEffect(() => {
     fetch(`${API}/api/health`).then((r) => r.json()).then((h) => setAiReady(Boolean(h.ai))).catch(() => {})
   }, [])
@@ -209,13 +230,24 @@ export default function App() {
   /** Send every guess of what was said (+ photo, + rejected readings) to the AI. */
   async function understand(saidParts, loc, rejected) {
     const [main, ...rest] = saidParts
-    const result = await api('parse', {
+    const body = {
       text: main?.text || '',
       alternatives: [...(main?.alts || []), ...rest.flatMap((p) => [p.text, ...p.alts])].filter(Boolean),
       photo_hint: pendingPhoto.current?.desc?.seen_en || '',
       rejected,
       has_gps: Boolean(loc),
-    })
+    }
+    // Hybrid first: Gemini Nano on the device, else Gemini in the cloud (Firebase AI Logic).
+    // If Firebase is not configured or fails, the FastAPI server understands it instead.
+    let result
+    try {
+      result = await parseHybrid({ ...body, ...aiContext.current })
+    } catch (e) {
+      if (hybridEnabled) console.warn('hybrid AI failed, using server', e)
+      result = await api('parse', body)
+      result.source = 'server'
+    }
+    setAiSource(result.source)
     checkAbort()
     const heardText = saidParts.map((p) => p.text).filter(Boolean).join('. ')
     if (result.understood_hi && result.understood_hi.replace(/[।.\s]/g, '') !== heardText.replace(/[।.\s]/g, '')) {
@@ -553,6 +585,7 @@ export default function App() {
           <button className="ibtn" onClick={repeat} disabled={!idle} aria-label="फिर से सुनिए"><Icon name="i-speak" /></button>
         </div>
 
+        <SourceBadge source={aiSource} />
         <section className="chat" aria-live="polite">
           {chat.map((m, i) => (m.who === 'me' ? (
             m.image ? (

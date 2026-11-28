@@ -271,3 +271,10 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 
 /* shown when the server has no AI key (app still works with keyword rules) */
 .nokey { margin: 4px 0 0; padding: 8px 12px; border-radius: 12px; border: 1px dashed #5A4512; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+
+/* Hybrid AI badge: shows where the complaint was understood */
+.srcbadge { display: flex; align-items: baseline; gap: 8px; margin: 6px 16px 0; padding: 6px 12px; border-radius: 999px; font-size: 13px; width: fit-content; border: 1px solid currentColor; }
+.srcbadge small { opacity: .8; font-size: 12px; }
+.srcbadge.dev { color: #7BD88F; }
+.srcbadge.cloud { color: #8CC8FF; }
+.srcbadge.srv { color: var(--muted); }
