@@ -75,6 +75,12 @@ class StatusUpdate(BaseModel):
     status: str
 
 
+@app.get("/api/context")
+def context():
+    """Local hints for on-device understanding: confirmed examples and common place names (no personal data)."""
+    return {"examples": db.recent_examples(8), "places": db.known_places(25)}
+
+
 @app.get("/api/health")
 def health():
     """The app runs without an AI key (keyword rules, letter template); this tells the UI which mode it is in."""
